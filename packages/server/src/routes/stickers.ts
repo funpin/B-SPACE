@@ -23,8 +23,16 @@ const idParamsSchema = {
 } as const;
 /** Stored stickers fit this box; the largest place one is shown is a 240 px message row. */
 const MAX_STICKER_DIMENSION = 512;
-/** Bound decoded pixels across animation frames, not only the compressed upload size. */
-const MAX_DECODED_PIXELS = 16_777_216;
+/** Bound decoded pixels of a single frame (4096 × 4096) against decompression bombs. */
+const MAX_FRAME_PIXELS = 16_777_216;
+/**
+ * Bound decoded pixels across all frames of an animation. libvips stacks
+ * frames vertically into one image, so a normal 2-second animated WebP/GIF
+ * easily exceeds MAX_FRAME_PIXELS; 268 MP matches sharp's default pixel cap.
+ */
+const MAX_DECODED_PIXELS = 268_402_689;
+/** WebP quality tiers tried in order so re-encoding a compressed animation does not inflate past the byte cap. */
+const WEBP_QUALITIES = [80, 65, 50, 35] as const;
 
 /**
  * Uploads per account (the row id on this instance, so each federated account
@@ -72,29 +80,42 @@ function collectSticker(input: { userId: string; id: string; name: string }): Pe
 
 /**
  * Re-encode instead of trusting MIME/extension; decode all frames to preserve
- * animations safely. The result fits MAX_STICKER_DIMENSION and is refused
- * when it is still larger than an upload may be, so a stored asset is never
- * bigger than the bytes the account sent.
+ * animations safely. The result fits MAX_STICKER_DIMENSION and steps down WebP
+ * quality when the default setting would inflate past `maxBytes`, refusing only
+ * when even the lowest tier cannot fit.
  */
-export async function encodeSticker(bytes: Buffer): Promise<Buffer> {
-  if (!bytes.length || bytes.length > MAX_STICKER_BYTES) throw new StickerImageError();
-  let encoded: Buffer;
+export async function encodeSticker(bytes: Buffer, maxBytes = MAX_STICKER_BYTES): Promise<Buffer> {
+  if (!bytes.length || bytes.length > maxBytes) throw new StickerImageError();
   try {
-    const image = sharp(bytes, { animated: true, limitInputPixels: MAX_DECODED_PIXELS });
-    const metadata = await image.metadata();
+    const probe = sharp(bytes, { animated: true, limitInputPixels: MAX_DECODED_PIXELS });
+    const metadata = await probe.metadata();
     if (!metadata.format || !['png', 'jpeg', 'webp', 'gif'].includes(metadata.format)) {
       throw new StickerImageError();
     }
-    encoded = await image.rotate()
-      .resize(MAX_STICKER_DIMENSION, MAX_STICKER_DIMENSION, { fit: 'inside', withoutEnlargement: true })
-      .webp().toBuffer();
+    const frameWidth = metadata.width ?? 0;
+    const frameHeight = metadata.pageHeight ?? metadata.height ?? 0;
+    if (!frameWidth || !frameHeight || frameWidth * frameHeight > MAX_FRAME_PIXELS) {
+      throw new StickerImageError();
+    }
+    const isAnimated = (metadata.pages ?? 1) > 1;
+    for (const [index, quality] of WEBP_QUALITIES.entries()) {
+      let pipeline = index === 0
+        ? probe
+        : sharp(bytes, { animated: true, limitInputPixels: MAX_DECODED_PIXELS });
+      // EXIF orientation belongs to still frames; rotating a multi-frame stack would turn the whole strip sideways.
+      if (!isAnimated) pipeline = pipeline.rotate();
+      const encoded = await pipeline
+        .resize(MAX_STICKER_DIMENSION, MAX_STICKER_DIMENSION, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality })
+        .toBuffer();
+      if (encoded.length <= maxBytes) return encoded;
+    }
   } catch (error) {
     // Sharp's own messages name decoder internals; the caller only needs to know the image was refused.
     if (error instanceof StickerImageError) throw error;
     throw new StickerImageError();
   }
-  if (encoded.length > MAX_STICKER_BYTES) throw new StickerImageError();
-  return encoded;
+  throw new StickerImageError();
 }
 
 export async function stickerRoutes(app: FastifyInstance): Promise<void> {

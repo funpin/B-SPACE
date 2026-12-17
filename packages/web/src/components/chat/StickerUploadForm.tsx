@@ -25,13 +25,19 @@ function stopsBatch(error: unknown): boolean {
   return error instanceof HttpError && (error.status === 429 || error.code === 'sticker_collection_full');
 }
 
+/** Accepts known sticker MIME types, falling back to the extension when an OS/WebView leaves `file.type` blank. */
+function isSupportedStickerFile(file: File): boolean {
+  if (file.type) return /^image\/(png|jpeg|webp|gif)$/.test(file.type);
+  return /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+}
+
 /** Pre-validates each file before creating blob URLs to fail fast on invalid format or size. */
 function validateFiles(files: File[]): 'stickers.invalidSize' | 'stickers.invalidType' | null {
   for (const file of files) {
     if (!file.size || file.size > MAX_STICKER_BYTES) {
       return 'stickers.invalidSize';
     }
-    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+    if (!isSupportedStickerFile(file)) {
       return 'stickers.invalidType';
     }
   }

@@ -66,12 +66,20 @@ it.each([
   ['empty', new File([], 'empty.png', { type: 'image/png' }), 'Choose a non-empty image up to 5 MB.'],
   ['oversize', new File([new Uint8Array(MAX_STICKER_BYTES + 1)], 'huge.png', { type: 'image/png' }), 'Choose a non-empty image up to 5 MB.'],
   ['unsupported', new File(['svg'], 'vector.svg', { type: 'image/svg+xml' }), 'Only PNG, JPEG, WebP and GIF images are supported.'],
+  ['unsupported with empty type', new File(['svg'], 'vector.svg', { type: '' }), 'Only PNG, JPEG, WebP and GIF images are supported.'],
 ])('rejects %s files before upload', (_case, file, error) => {
   render(<StickerUploadForm onAdded={vi.fn()} onCancel={vi.fn()} capacity={200} />);
   choose(file);
   expect(screen.getByRole('alert')).toHaveTextContent(error);
   expect(uploadSticker).not.toHaveBeenCalled();
   expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+it('accepts WebP files when the OS/WebView omits file.type', () => {
+  render(<StickerUploadForm onAdded={vi.fn()} onCancel={vi.fn()} capacity={200} />);
+  choose(new File(['webp'], 'Laugh.webp', { type: '' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('textbox')).toHaveValue('Laugh');
 });
 
 it('supports multi-file drops and batch uploading', async () => {
