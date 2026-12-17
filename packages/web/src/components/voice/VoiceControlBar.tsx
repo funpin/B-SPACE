@@ -5,6 +5,8 @@ import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from '../../stores/spaceStore';
 import { ScreenShareSettingsPopover } from './ScreenShareSettingsPopover';
+import { CameraSettingsPopover } from './CameraSettingsPopover';
+import { openCameraSetup } from '../../stores/cameraSetupStore';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { handleMuteAction, handleDeafenAction, handleCameraAction, handleScreenShareAction, handleDisconnectAction } from '../../utils/voiceActions';
 import { VOICE_CHROME_ATTR } from '../../hooks/usePointerReveal';
@@ -50,7 +52,9 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
   // idle → opens the OS/Electron source picker; live → opens the settings
   // popover (quality controls + the red stop action).
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
   const shareBtnRef = useRef<HTMLButtonElement>(null);
+  const cameraBtnRef = useRef<HTMLButtonElement>(null);
   // The participant strip under a focused picture: this bar carries its
   // toggle, so the grid draws no floating one while the bar is mounted.
   const stripAvailable = useVoiceStripStore((s) => s.available);
@@ -60,7 +64,7 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
 
   // An open share menu pins the bar: the popover hangs off it, so letting the
   // idle timer pull it away would take the menu with it.
-  const fullscreenVisibility = revealed || shareMenuOpen
+  const fullscreenVisibility = revealed || shareMenuOpen || cameraMenuOpen
     ? 'opacity-100'
     : 'opacity-0 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100 [@media(any-pointer:coarse)]:opacity-100';
   const containerClassName = voiceFullscreen
@@ -75,11 +79,26 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
     handleDeafenAction(isSpaceDeafened);
   }, [isSpaceDeafened]);
 
-  const handleCamera = () => handleCameraAction();
+  const handleCamera = () => {
+    if (isCameraOn) {
+      const next = !cameraMenuOpen;
+      setCameraMenuOpen(next);
+      if (next) setShareMenuOpen(false);
+      return;
+    }
+    openCameraSetup();
+  };
+
+  const handleTurnOffCamera = () => {
+    setCameraMenuOpen(false);
+    handleCameraAction();
+  };
 
   const handleScreenShare = () => {
     if (isScreenSharing) {
-      setShareMenuOpen((open) => !open);
+      const next = !shareMenuOpen;
+      setShareMenuOpen(next);
+      if (next) setCameraMenuOpen(false);
       return;
     }
     handleScreenShareAction();
@@ -95,6 +114,10 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
   useEffect(() => {
     if (!isScreenSharing) setShareMenuOpen(false);
   }, [isScreenSharing]);
+
+  useEffect(() => {
+    if (!isCameraOn) setCameraMenuOpen(false);
+  }, [isCameraOn]);
 
   const handleDisconnect = () => handleDisconnectAction();
 
@@ -144,15 +167,26 @@ export function VoiceControlBar({ revealed = false }: { revealed?: boolean }) {
           label={isSpaceDeafened ? t('voice:badges.spaceDeafened') : isDeafened ? t('voice:controls.undeafenShortcut') : t('voice:controls.deafenShortcut')}
         />
 
-        {/* Camera */}
+        {/* Camera — setup modal when idle, settings + stop menu when live */}
         {canSpeak && (
-          <IconButton
-            size="lg"
-            icon={isCameraOn ? 'video' : 'video-off'}
-            tone={isCameraOn ? 'default' : 'off'}
-            onClick={handleCamera}
-            label={isCameraOn ? t('voice:controls.cameraOff') : t('voice:controls.cameraOn')}
-          />
+          <>
+            <IconButton
+              ref={cameraBtnRef}
+              size="lg"
+              icon={isCameraOn ? 'video' : 'video-off'}
+              tone={isCameraOn ? 'default' : 'off'}
+              onClick={handleCamera}
+              aria-haspopup={isCameraOn ? 'dialog' : undefined}
+              aria-expanded={isCameraOn ? cameraMenuOpen : undefined}
+              label={isCameraOn ? t('voice:controls.cameraOptions') : t('voice:controls.cameraOn')}
+            />
+            <CameraSettingsPopover
+              open={cameraMenuOpen && isCameraOn}
+              onClose={() => setCameraMenuOpen(false)}
+              anchorRef={cameraBtnRef}
+              onTurnOff={handleTurnOffCamera}
+            />
+          </>
         )}
 
         {/* Screen Share — picker when idle, settings + stop menu when live */}

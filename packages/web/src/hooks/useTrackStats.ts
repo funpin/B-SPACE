@@ -4,6 +4,8 @@ import { getActiveRoom } from './useLiveKit';
 import { discoverPeerConnections } from '../utils/livekitInternals';
 import { sharerIdentityOf } from '../utils/streamParticipant';
 import { useNativeShareStore } from '../utils/nativeShare';
+import { useVoiceStore } from '../stores/voiceStore';
+import { isSoftwareH265Encoder } from '../utils/camera';
 
 // ── Types ──
 
@@ -77,6 +79,7 @@ interface TrackIdentity {
   direction: TrackDirection;
   participantIdentity: string | null;
   participantName: string | null;
+  sourceHeight: number | null;
 }
 
 interface PrevSample {
@@ -115,8 +118,18 @@ function reportKind(report: any): 'audio' | 'video' | null {
   return null;
 }
 
-function inferSimulcastLayer(width: number | null, height: number | null): string | null {
+export function inferSimulcastLayer(
+  width: number | null,
+  height: number | null,
+  sourceHeight?: number | null,
+): string | null {
   if (height !== null && height > 0) {
+    if (sourceHeight != null && sourceHeight > 0) {
+      const ratio = height / sourceHeight;
+      if (ratio >= 0.85) return 'High';
+      if (ratio >= 0.45) return 'Medium';
+      return 'Low';
+    }
     if (height >= 1000) return 'High';
     if (height >= 700) return 'Medium';
     return 'Low';
@@ -248,6 +261,7 @@ export function useTrackStats(enabled: boolean): TrackStatsSnapshot | null {
             direction: 'send',
             participantIdentity: null,
             participantName: null,
+            sourceHeight: null,
           });
         }
       }
@@ -265,6 +279,7 @@ export function useTrackStats(enabled: boolean): TrackStatsSnapshot | null {
               direction: 'recv',
               participantIdentity: identity,
               participantName: name,
+              sourceHeight: pub.dimensions?.height ?? null,
             });
           }
         }
@@ -387,6 +402,14 @@ export function useTrackStats(enabled: boolean): TrackStatsSnapshot | null {
                 pliCount,
                 freezeCount: 0,
               });
+
+              if (
+                identity.source === 'camera' &&
+                codec?.toLowerCase() === 'h265' &&
+                isSoftwareH265Encoder(report.encoderImplementation ?? null)
+              ) {
+                useVoiceStore.getState().markH265SeenInSoftware();
+              }
 
               if (bitrate > 0 || (width !== null && height !== null)) {
                 videoTracks.push({
@@ -540,6 +563,14 @@ export function useTrackStats(enabled: boolean): TrackStatsSnapshot | null {
                 freezeCount,
               });
 
+              if (
+                identity.source === 'camera' &&
+                codec?.toLowerCase() === 'h265' &&
+                isSoftwareH265Encoder(report.encoderImplementation ?? null)
+              ) {
+                useVoiceStore.getState().markH265SeenInSoftware();
+              }
+
               if (bitrate > 0 || (width !== null && height !== null)) {
                 videoTracks.push({
                   key: ssrcKey,
@@ -554,7 +585,7 @@ export function useTrackStats(enabled: boolean): TrackStatsSnapshot | null {
                   height,
                   fps,
                   qualityLimitation: null,
-                  simulcastLayer: inferSimulcastLayer(width, height),
+                  simulcastLayer: inferSimulcastLayer(width, height, identity.sourceHeight),
                   packetLoss: perTrackLoss,
                   jitter,
                   qpSumDelta: prevEntry && report.qpSum != null ? qpSum - prevEntry.qpSum : null,

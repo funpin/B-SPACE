@@ -60,3 +60,18 @@ export function getMediaStreamTrack(track: unknown): MediaStreamTrack | null {
   const t = track as any;
   return t.mediaStreamTrack ?? t._mediaStreamTrack ?? null;
 }
+
+/**
+ * The video codecs the room's SFU accepts from publishers, as lowercase MIME
+ * types (e.g. `video/h265`), from the join response livekit-client keeps on
+ * the local participant. Empty before the room is connected or when omitted.
+ */
+export function getEnabledPublishVideoCodecs(room: Room): string[] {
+  const participant = (room as unknown as { localParticipant?: { enabledPublishVideoCodecs?: unknown } }).localParticipant;
+  const codecs: unknown = participant?.enabledPublishVideoCodecs;
+  if (!Array.isArray(codecs)) return [];
+  return codecs
+    .map((codec: unknown) => (codec as { mime?: unknown } | null)?.mime)
+    .filter((mime: unknown): mime is string => typeof mime === 'string')
+    .map((mime) => mime.toLowerCase());
+}

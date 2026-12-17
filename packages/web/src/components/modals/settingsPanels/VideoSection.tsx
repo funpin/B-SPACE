@@ -7,6 +7,8 @@ import { isElectron, getElectronAPI } from '../../../platform/platform';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { SectionShell, DropdownItem } from './_shared/SettingsPickerPrimitives';
+import { buildCameraDisplayLabels } from '../../../utils/camera';
+import { CameraQualityControls } from '../../voice/CameraQualityControls';
 
 /**
  * Permission state machine for the Video section.
@@ -44,40 +46,6 @@ function getHardBlockedPlatform(): HardBlockedPlatform {
 
 /** Why the pre-call preview could not start; rendered through the catalog. */
 type PreviewErrorKind = 'inUse' | 'unavailable' | 'notFound' | 'generic';
-
-/**
- * Build a deviceId → display-label map applying the spec's rules:
- * - Empty `label` falls back to a numbered name (`fallbackName`) using the
- *   enumeration index.
- * - Duplicate non-empty labels get `" (1)"`, `" (2)"` suffixes by enumeration order.
- *   Single occurrences stay unsuffixed.
- */
-function buildDisplayLabels(
-  devices: MediaDeviceInfo[],
-  fallbackName: (number: number) => string,
-): Map<string, string> {
-  const counts = new Map<string, number>();
-  for (const d of devices) {
-    if (d.label) counts.set(d.label, (counts.get(d.label) ?? 0) + 1);
-  }
-  const seen = new Map<string, number>();
-  const labels = new Map<string, string>();
-  devices.forEach((d, i) => {
-    if (!d.label) {
-      labels.set(d.deviceId, fallbackName(i + 1));
-      return;
-    }
-    const total = counts.get(d.label) ?? 1;
-    if (total <= 1) {
-      labels.set(d.deviceId, d.label);
-      return;
-    }
-    const used = (seen.get(d.label) ?? 0) + 1;
-    seen.set(d.label, used);
-    labels.set(d.deviceId, `${d.label} (${used})`);
-  });
-  return labels;
-}
 
 export function VideoSection() {
   const { t } = useTranslation('settings');
@@ -373,7 +341,7 @@ export function VideoSection() {
   }, []);
 
   const displayLabels = useMemo(
-    () => buildDisplayLabels(devices, (number) => t('voice.video.camera.fallbackName', { number })),
+    () => buildCameraDisplayLabels(devices, (number) => t('voice.video.camera.fallbackName', { number })),
     [devices, t],
   );
 
@@ -591,6 +559,9 @@ export function VideoSection() {
       {devices.length === 0 && (
         <div className="text-xs text-txt-tertiary mt-1">{t('voice.video.camera.none')}</div>
       )}
+      <div className="mt-4 pt-4 border-t border-border-hard">
+        <CameraQualityControls showDevicePicker={false} />
+      </div>
     </SectionShell>
   );
 }

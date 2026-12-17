@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { ScreenShareSettingsPopover } from './ScreenShareSettingsPopover';
+import { CameraSettingsPopover } from './CameraSettingsPopover';
+import { openCameraSetup } from '../../stores/cameraSetupStore';
 import { ConnectionInfoPopover } from './ConnectionInfoPopover';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { usePingSampler } from '../../utils/pingHistory';
@@ -31,11 +33,13 @@ export function VoiceControls() {
   // The ping graph in the connection popover needs history from before it was opened.
   usePingSampler(isLiveKitConnected);
   const channels = useSpaceStore((s) => s.channels);
-  // Screen-share button: idle → source picker; live → settings + stop menu.
+  // Screen-share & camera buttons: idle → setup/picker; live → settings + stop menu.
   const [showShareMenu, setShowShareMenu] = useState(false);
+  const [showCameraMenu, setShowCameraMenu] = useState(false);
   const [showConnectionInfo, setShowConnectionInfo] = useState(false);
   const connectionBtnRef = useRef<HTMLButtonElement>(null);
   const shareBtnRef = useRef<HTMLButtonElement>(null);
+  const cameraBtnRef = useRef<HTMLButtonElement>(null);
 
   const activeDmCall = useVoiceStore((s) => s.activeDmCall);
   const channelPerms = useSpaceStore((s) => currentVoiceChannelId ? s.channelPermissions.get(currentVoiceChannelId) : undefined);
@@ -51,16 +55,41 @@ export function VoiceControls() {
     if (!isScreenSharing) setShowShareMenu(false);
   }, [isScreenSharing]);
 
+  useEffect(() => {
+    if (!isCameraOn) setShowCameraMenu(false);
+  }, [isCameraOn]);
+
   if (!currentVoiceChannelId && !activeDmCall) return null;
 
   const channel = channels.find(c => c.id === currentVoiceChannelId);
   const channelName = channel?.name ?? (activeDmCall ? t('voice:status.dmCall') : t('voice:status.voiceChannel'));
 
+  const handleCamera = () => {
+    if (isCameraOn) {
+      const next = !showCameraMenu;
+      setShowCameraMenu(next);
+      if (next) {
+        setShowShareMenu(false);
+        setShowConnectionInfo(false);
+      }
+      return;
+    }
+    openCameraSetup();
+  };
+
+  const handleTurnOffCamera = () => {
+    setShowCameraMenu(false);
+    handleCameraAction();
+  };
+
   const handleScreenShare = () => {
     if (isScreenSharing) {
       const next = !showShareMenu;
       setShowShareMenu(next);
-      if (next) setShowConnectionInfo(false);
+      if (next) {
+        setShowConnectionInfo(false);
+        setShowCameraMenu(false);
+      }
       return;
     }
     handleScreenShareAction();
@@ -122,7 +151,10 @@ export function VoiceControls() {
           type="button"
           onClick={() => {
             setShowConnectionInfo(!showConnectionInfo);
-            if (!showConnectionInfo) setShowShareMenu(false);
+            if (!showConnectionInfo) {
+              setShowShareMenu(false);
+              setShowCameraMenu(false);
+            }
           }}
           className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 hover:bg-interactive-hover transition-colors duration-fast ${qualityColor}`}
           title={t('voice:controls.connectionInfo')}
@@ -166,10 +198,13 @@ export function VoiceControls() {
       <div className="relative flex items-center gap-1 px-3 pb-2 pt-1">
         {canSpeak && (
           <button
+            ref={cameraBtnRef}
             type="button"
-            onClick={handleCameraAction}
+            onClick={handleCamera}
+            aria-haspopup={isCameraOn ? 'dialog' : undefined}
+            aria-expanded={isCameraOn ? showCameraMenu : undefined}
             className={`${btnBase} ${isCameraOn ? btnOn : btnIdle}`}
-            title={isCameraOn ? t('voice:controls.cameraOff') : t('voice:controls.cameraOn')}
+            title={isCameraOn ? t('voice:controls.cameraOptions') : t('voice:controls.cameraOn')}
           >
             <Icon name={isCameraOn ? 'video' : 'video-off'} />
           </button>
@@ -209,6 +244,14 @@ export function VoiceControls() {
             <path d="M3.5 4.5h3" />
           </svg>
         </button>
+
+        {/* Camera menu — quality settings + turn off, anchored to the camera button */}
+        <CameraSettingsPopover
+          open={showCameraMenu && isCameraOn}
+          onClose={() => setShowCameraMenu(false)}
+          anchorRef={cameraBtnRef}
+          onTurnOff={handleTurnOffCamera}
+        />
 
         {/* Screen share menu — quality settings + stop, anchored to the share button */}
         <ScreenShareSettingsPopover

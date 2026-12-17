@@ -28,6 +28,7 @@ vi.mock('./components/JoinPage', () => ({ JoinPage: () => <div data-testid="join
 vi.mock('./components/ui/SwUpdatePrompt', () => ({ SwAutoUpdate: () => null }));
 vi.mock('./components/telemetry/TelemetryAsk', () => ({ TelemetryAsk: () => null }));
 vi.mock('./components/voice/ScreenShareSetup', () => ({ ScreenShareSetup: () => null }));
+vi.mock('./components/voice/CameraSetup', () => ({ CameraSetup: () => null }));
 
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';

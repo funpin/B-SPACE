@@ -7,6 +7,7 @@ import { JoinPage } from './components/JoinPage';
 import { SwAutoUpdate } from './components/ui/SwUpdatePrompt';
 import { TelemetryAsk } from './components/telemetry/TelemetryAsk';
 import { ScreenShareSetup } from './components/voice/ScreenShareSetup';
+import { CameraSetup } from './components/voice/CameraSetup';
 import { useAuthStore } from './stores/authStore';
 import { isElectron } from './platform/platform';
 import { reportWindowDragRegions } from './platform/windowDragRegions';
@@ -64,6 +65,7 @@ export function App() {
         <SwAutoUpdate />
         <TelemetryAsk />
         <ScreenShareSetup />
+        <CameraSetup />
         <Routes>
           <Route
             path="/login"

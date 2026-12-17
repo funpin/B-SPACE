@@ -73,5 +73,9 @@
   "commit {{commit}} · ",
   "Sticker",
   "Mono",
-  "Rose"
+  "Rose",
+  "H.264",
+  "H.265",
+  "Simulcast: {{layers}}",
+  "{{height}}p · {{fps}} fps · {{codec}} · ≤ {{bitrate}}"
 ]
