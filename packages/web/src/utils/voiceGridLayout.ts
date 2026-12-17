@@ -31,6 +31,8 @@ export interface VoiceGridPrefs {
   hidden: ReadonlySet<string>;
   swapped: ReadonlySet<string>;
   split: ReadonlySet<string>;
+  /** When true, the viewer's own media steps into the ribbon while someone else shows media. */
+  selfInRibbon?: boolean;
   /** The viewer's own cell order, as cell keys; cells it does not name keep the call's order after the ones it does. */
   order?: readonly string[];
 }
@@ -127,6 +129,7 @@ export function deriveVoiceGridLayout(
     return { mediaMode, cells: applyOrder(cells, prefs.order), ribbon: [] };
   }
 
+  const allCells: GridCell[] = [];
   const remoteCells: GridCell[] = [];
   const selfCells: GridCell[] = [];
   const idle: RibbonEntry[] = [];
@@ -144,13 +147,15 @@ export function deriveVoiceGridLayout(
       continue;
     }
     const cells = cellsFor(p, user, streams.get(p.identity) ?? null, prefs);
+    allCells.push(...cells);
     (p.isLocal ? selfCells : remoteCells).push(...cells);
   }
 
-  // Your own picture is for checking, not for watching: it steps aside as soon
-  // as there is anyone else's to look at, and fills the grid when there is not.
-  if (remoteCells.length === 0) {
-    return { mediaMode, cells: applyOrder(selfCells, prefs.order), ribbon: [...idle, ...hidden] };
+  // Your own picture sits in the grid alongside everyone else by default. When
+  // the viewer chooses to tuck it into the ribbon, it steps aside only while
+  // someone else has a tile to fill the grid.
+  if (!prefs.selfInRibbon || remoteCells.length === 0) {
+    return { mediaMode, cells: applyOrder(allCells, prefs.order), ribbon: [...idle, ...hidden] };
   }
   const self: RibbonEntry[] = selfCells.map((cell) => ({
     kind: 'self',

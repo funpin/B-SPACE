@@ -106,7 +106,7 @@ const SCENES: Record<string, Scene> = {
     pointers: { akk0: ['fox', 'marsel'] },
   },
   self: {
-    caption: 'Your own share steps into the ribbon once someone else shares',
+    caption: 'Your own media shares the grid with others by default and can step into the ribbon on demand',
     people: [{ name: 'funpin', local: true, screen: true, camera: true }, { name: 'akk0', screen: true }, { name: 'nika' }],
   },
   alone: {

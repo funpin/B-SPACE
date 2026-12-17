@@ -39,6 +39,8 @@
     "showMembers": "Mitglieder anzeigen",
     "hideMembers": "Mitglieder ausblenden",
     "hideTile": "Ausblenden",
+    "moveSelfToRibbon": "In die Leiste verschieben",
+    "showSelfInGrid": "Im Raster anzeigen",
     "showHiddenTile": "{{name}} anzeigen",
     "swapSources": "Bildschirm und Kamera tauschen",
     "splitCamera": "Kamera separat anzeigen",

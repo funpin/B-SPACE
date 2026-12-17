@@ -39,6 +39,8 @@
     "showMembers": "Mostrar membros",
     "hideMembers": "Ocultar membros",
     "hideTile": "Ocultar",
+    "moveSelfToRibbon": "Mover para a barra",
+    "showSelfInGrid": "Mostrar na grade",
     "showHiddenTile": "Mostrar {{name}}",
     "swapSources": "Trocar tela e câmera",
     "splitCamera": "Mostrar câmera separadamente",
