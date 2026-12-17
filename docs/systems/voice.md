@@ -837,7 +837,7 @@ The docked (non-fullscreen) layout keeps plain `group-hover/voice` and ignores `
 
 When neither native API is available the effect returns without throwing; the `voiceFullscreen` flag still applies `h-screen` to `voiceContainerRef`, which acts as the in-page maximize fallback (chat panel hides, header fades, control bar stays). The exit path mirrors this with `document.exitFullscreen()` → `document.webkitExitFullscreen()` → no-op. Both paths are wrapped in try/catch so a Promise rejection (e.g. user cancels via Esc mid-transition) does not surface as an unhandled error. The `fullscreenchange` listener is registered for both `fullscreenchange` and `webkitfullscreenchange`. Before this fallback, calling the missing API directly threw `TypeError: requestFullscreen is not a function` on iPhone Safari, which surfaced as a full-screen error overlay when an iPhone user crossed the 768 px desktop breakpoint in landscape mode.
 
-**Overlay portals:** While fullscreen is active the browser's Fullscreen API renders only descendants of `voiceContainerRef`. Every overlay reachable during a call (context menus on `StreamTile`/`VoiceUser`/`VoiceChannel`, tooltips on the control bar, `ConnectionInfoPopover`, `ScreenShareSettingsPopover`, `ConfirmDialog` invoked from voice context-menu actions, and `ScreenShareSetup`) portals through `usePortalContainer()` so it lands inside the fullscreen element. Adding new overlays that can be opened from inside the call must follow the same contract — see `docs/systems/design-system.md` Surface Material Tiers.
+**Overlay portals:** While fullscreen is active the browser's Fullscreen API renders only descendants of `voiceContainerRef`. Every overlay reachable during a call (context menus on `StreamTile`/`VoiceUser`/`VoiceChannel`, tooltips on the control bar, `ConnectionInfoPopover`, `ScreenShareSettingsPopover`, `CameraSettingsPopover`, `ConfirmDialog` invoked from voice context-menu actions, `ScreenShareSetup`, and `CameraSetup`) portals through `usePortalContainer()` so it lands inside the fullscreen element. Adding new overlays that can be opened from inside the call must follow the same contract — see `docs/systems/design-system.md` Surface Material Tiers.
 
 ---
 
@@ -1020,16 +1020,28 @@ When `inputDeviceId === 'default'` and a stream is active, `AudioInputSection` s
 
 ---
 
-## Camera Device Selection
+## Camera Device Selection & Quality Controls
 
-Users pick a camera in **User Settings → Voice & Video → Video**. Selection is persisted in `voiceStore.cameraDeviceId` (`string | null`; `null` = "let LiveKit/browser auto-pick on next fresh enable").
+Users pick a camera and its capture/encode settings in three synced surfaces backed by `voiceStore`:
+1. **`CameraSetup` modal** (`CameraSetup.tsx` + `cameraSetupStore.ts`) — opened when clicking the desktop voice-bar camera button (`VoiceControls`, `VoiceControlBar`) while the camera is off. Shows a local-only `getUserMedia` preview (`ideal` resolution/FPS constraints) alongside device/quality controls before publishing; stops preview tracks synchronously before calling `handleCameraAction()`, and releases them on Cancel, Escape, backdrop click, unmount, or `visibilitychange === 'hidden'`.
+2. **`CameraSettingsPopover`** (`CameraSettingsPopover.tsx`) — anchored to the desktop camera button when live, offering mid-call device switching, live resolution/FPS/codec changes, and Turn Off Camera.
+3. **User Settings → Voice & Video → Video** (`VideoSection.tsx`) — renders the shared `CameraQualityControls` below the device dropdown.
 
-### Store field
-- `cameraDeviceId: string | null` — persisted via `partialize`. No persist-version bump was needed when it was added: the existing merge `{ ...currentState, ...persistedState }` hydrates absent keys from `initialState` automatically.
+### Store fields & persisted config
+- `cameraDeviceId: string | null` — persisted via `partialize`; `null` lets LiveKit/browser auto-pick on fresh enable.
+- `cameraConfig: CameraConfig` — `{ height: 480 | 720 | 1080, fps: 15 | 30 | 60, codec: 'auto' | 'h264' | 'h265' }`, persisted and sanitized on rehydrate (default `{ height: 720, fps: 30, codec: 'auto' }`).
+- Non-persisted session state: `callAcceptsH265` (true while the connected room's publish codecs include H.265, reset on disconnect/leave) and `h265SeenInSoftware` (latched true if local outbound H.265 is reported software-encoded by stats).
 - Sister action: `pruneStaleDevices()` — sweeps mic, speaker, and camera persisted IDs, resetting any that aren't present in `enumerateDevices()`. Skips a kind whose enumerated set has no non-empty deviceIds (Firefox/Safari pre-permission obscures IDs and we cannot distinguish stale from obscured). Called from `AppLayout` mount and on every `devicechange` event.
 
-### Camera enable path (canonical)
-`utils/voiceActions.handleCameraAction()` is the **sole** camera-toggle path — voice-bar button, mobile button, and keybind all call it. It applies `CAMERA_PRESET` (720p30 H.264) and injects `cameraDeviceId` into `VideoCaptureOptions.deviceId` when non-null.
+### Codec policy & adaptive simulcast (`utils/camera.ts`)
+- **Zero VP8/VP9 publishing:** Camera tracks publish strictly with H.264 or H.265. `h264` uses `backupCodec: false` (overriding `livekit-client`'s VP8 backup default). `h265` (`auto` always resolves to `h264`) uses `backupCodec: { codec: 'h264', encoding }` under `BackupCodecPolicy.SIMULCAST`, and the H.265 option is shown only on macOS when `RTCRtpSender.getCapabilities('video')` includes `video/h265`, the room accepts H.265 (`callAcceptsH265`), and `!h265SeenInSoftware`.
+- **Adaptive simulcast layers:** `CAMERA_SIMULCAST_LAYERS` pairs each max resolution with an appropriate ladder (`480p` → `180p` backup; `720p` → `180p + 360p`; `1080p` → `180p + 360p + 540p`). LiveKit's dynacast pauses unused higher layers.
+- **Relative layer labels (`useTrackStats.ts`):** `inferSimulcastLayer(width, height, sourceHeight)` classifies remote layers relative to the track's published source height (`<= 0.3` Low, `<= 0.65` Medium, else High).
+
+### Camera enable path & live quality republish
+`utils/voiceActions.handleCameraAction()` is the **sole** camera-toggle path — `CameraSetup` confirm, `CameraSettingsPopover` turn-off, `turnCameraOnInDmCall`, mobile button, tray bridge, and global keybinds all call it (fast paths intentionally bypass `CameraSetup`). `handleCameraAction()` computes capture/publish options via `buildCameraOptions(cameraConfig, isCameraH265Available())` and injects `cameraDeviceId` when non-null.
+
+When `cameraConfig` changes mid-call while connected and live, `useLiveKit.ts` runs serialized `republishCameraWithConfig(room, prevConfig)`: cycles `setCameraEnabled(false)` → `setCameraEnabled(true)` with the new capture/publish options, re-applies overdrive bitrate targets, and rolls back `cameraConfig` + raises `voice:cameraSettings.republishFailed` toast if republish fails. During intentional disable/enable cycles of a republish, `_intentionalCameraOff` prevents spurious track-end failure toasts.
 
 ### Hot-swap mid-call
 `useLiveKit`'s `syncCamera` effect watches `cameraDeviceId`, `isCameraOn`, `isConnected`. When the published track's actual `getSettings().deviceId` differs from the store target (and target is non-null), it calls `room.switchActiveDevice('videoinput', targetId)` — an in-place source swap, no re-publish. Failure path: try to restore the previous deviceId in store (if its track is still live), else disable the camera entirely; toast `"Could not switch camera"`. The `null` ("Auto") target is intentionally a no-op: no force-switch of an already-live publication.

@@ -246,6 +246,8 @@
     "deafen": "Ensurdecer",
     "cameraOff": "Desligar câmera",
     "cameraOn": "Ligar câmera",
+    "cameraOptions": "Opções da câmera",
+    "turnOffCamera": "Desligar câmera",
     "stopSharing": "Parar de compartilhar",
     "shareScreen": "Compartilhar tela",
     "shareOptions": "Opções de compartilhamento de tela",
@@ -275,6 +277,37 @@
       "not_allowed": "O servidor recusou a conexão.",
       "token_failed": "Não foi possível obter acesso ao canal de voz."
     }
+  },
+  "cameraSettings": {
+    "title": "Configurações da câmera",
+    "setupTitle": "Configurar câmera",
+    "setupSubtitle": "Confira seu enquadramento e escolha a qualidade antes de entrar ao vivo.",
+    "previewOnlyYou": "Só você vê esta prévia",
+    "turnOn": "Ligar câmera",
+    "starting": "Iniciando…",
+    "device": "Câmera",
+    "autoDevice": "Automática (padrão do sistema)",
+    "cameraFallback": "Câmera {{index}}",
+    "noDevices": "Nenhuma câmera detectada",
+    "resolution": "Resolução máx.",
+    "frameRate": "Taxa de quadros",
+    "codec": "Codec",
+    "codecOption": {
+      "auto": "Automático",
+      "h264": "H.264",
+      "h265": "H.265"
+    },
+    "codecHint": "Automático usa H.264 para menor uso de CPU/GPU e compatibilidade total. H.265 reduz o tráfego onde há codificação por hardware.",
+    "layers": "Simulcast: {{layers}}",
+    "summary": "{{height}}p · {{fps}} fps · {{codec}} · ≤ {{bitrate}}",
+    "republishFailed": "Não foi possível aplicar a qualidade da câmera.",
+    "previewError": {
+      "denied": "Permissão da câmera negada. Permita o acesso para visualizar.",
+      "inUse": "A câmera está em uso por outro aplicativo.",
+      "notFound": "Nenhuma câmera detectada.",
+      "generic": "Não foi possível iniciar a prévia da câmera."
+    },
+    "retry": "Tentar novamente"
   },
   "camera": {
     "auto": "Automático",

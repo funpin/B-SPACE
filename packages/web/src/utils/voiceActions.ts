@@ -1,13 +1,16 @@
-import type { VideoCaptureOptions } from 'livekit-client';
-import { useVoiceStore, type ActiveDmCall } from '../stores/voiceStore';
+import type { Room, VideoCaptureOptions } from 'livekit-client';
+import { useVoiceStore, type ActiveDmCall, type CameraConfig } from '../stores/voiceStore';
 import { useUIStore } from '../stores/uiStore';
 import { getActiveRoom } from '../hooks/useLiveKit';
 import { wsSend } from '../hooks/useWebSocket';
 import { getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
 import { broadcastVoiceStatus, broadcastDeafenViaLiveKit, preArmMicrophone } from './voice';
 import { dmCallOrigin, dmCallRoomKey, sendDmCallEnd } from './dmCall';
-import { CAMERA_PRESET, stopScreenShare } from './screenShare';
+import { stopScreenShare } from './screenShare';
+import { buildCameraOptions, isCameraH265Available } from './camera';
 import { openScreenShareSetup } from '../stores/screenShareSetupStore';
+import { closeCameraSetup } from '../stores/cameraSetupStore';
+import i18n from '../i18n';
 
 /**
  * One-shot flag used to distinguish user-initiated camera-off from unexpected
@@ -83,32 +86,30 @@ export function toggleDeafenFromControl(): void {
   handleDeafenAction(getSpaceEnforcementState().isSpaceDeafened);
 }
 
+function buildCameraCaptureAndPublish(config: CameraConfig, deviceId: string | null) {
+  const opts = buildCameraOptions(config, isCameraH265Available());
+  const captureOpts: VideoCaptureOptions = {
+    resolution: opts.capture.resolution,
+    frameRate: opts.capture.frameRate,
+  };
+  if (deviceId) captureOpts.deviceId = deviceId;
+  return { captureOpts, publishOpts: opts.publish };
+}
+
 /**
  * Toggle camera. Requires LiveKit room. Sole canonical camera-toggle path —
- * the voice-bar button, mobile button, and keybind all funnel through here.
+ * keybinds, mobile button, tray, DM video call, and CameraSetup/Popover
+ * confirm/stop actions all funnel through here.
  */
 export async function handleCameraAction(): Promise<void> {
   const room = getActiveRoom();
   if (!room) return;
-  const isCameraOn = useVoiceStore.getState().isCameraOn;
+  const { isCameraOn, cameraDeviceId, cameraConfig } = useVoiceStore.getState();
   try {
     const willEnable = !isCameraOn;
     if (willEnable) {
-      const cameraDeviceId = useVoiceStore.getState().cameraDeviceId;
-      const captureOpts: VideoCaptureOptions = {
-        resolution: CAMERA_PRESET.resolution,
-        frameRate: CAMERA_PRESET.encoding.maxFramerate,
-      };
-      if (cameraDeviceId) captureOpts.deviceId = cameraDeviceId;
-      await room.localParticipant.setCameraEnabled(
-        true,
-        captureOpts,
-        {
-          videoCodec: CAMERA_PRESET.codec,
-          videoEncoding: CAMERA_PRESET.encoding,
-          simulcast: true,
-        }
-      );
+      const { captureOpts, publishOpts } = buildCameraCaptureAndPublish(cameraConfig, cameraDeviceId);
+      await room.localParticipant.setCameraEnabled(true, captureOpts, publishOpts);
     } else {
       // Mark this disable as intentional so the track-`ended` handler skips
       // its unplug/permission-revoke probe + toast.
@@ -126,6 +127,35 @@ export async function handleCameraAction(): Promise<void> {
     broadcastVoiceStatus();
   } catch (err) {
     console.error('[voiceActions] Failed to toggle camera:', err);
+  }
+}
+
+/**
+ * Republish the live camera track after resolution, FPS, or codec changes.
+ * Rolls back to `prevConfig` (or disables the camera cleanly if recovery fails)
+ * so the user is never stranded with a broken track.
+ */
+export async function republishCameraWithConfig(room: Room, prevConfig: CameraConfig): Promise<void> {
+  const { cameraConfig, cameraDeviceId } = useVoiceStore.getState();
+  const { captureOpts, publishOpts } = buildCameraCaptureAndPublish(cameraConfig, cameraDeviceId);
+
+  markIntentionalCameraOff();
+  markIntentionalCameraOff();
+  try {
+    await room.localParticipant.setCameraEnabled(false);
+    await room.localParticipant.setCameraEnabled(true, captureOpts, publishOpts);
+  } catch (err) {
+    consumeIntentionalCameraOff();
+    console.error('[voiceActions] Camera republish failed, rolling back:', err);
+    useVoiceStore.getState().setCameraConfig(prevConfig);
+    const prev = buildCameraCaptureAndPublish(prevConfig, cameraDeviceId);
+    try {
+      await room.localParticipant.setCameraEnabled(true, prev.captureOpts, prev.publishOpts);
+    } catch {
+      useVoiceStore.setState({ isCameraOn: false });
+      broadcastVoiceStatus();
+    }
+    useUIStore.getState().addToast(i18n.t('voice:cameraSettings.republishFailed'), 'warning');
   }
 }
 
@@ -300,6 +330,7 @@ export function reconnectVoice(): void {
  * Disconnect from voice. Handles DM call teardown and fullscreen exit.
  */
 export function handleDisconnectAction(): void {
+  closeCameraSetup();
   const voice = useVoiceStore.getState();
   const { activeDmCall, currentVoiceChannelId, disconnectFn } = voice;
 

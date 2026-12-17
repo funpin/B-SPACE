@@ -244,6 +244,8 @@
     "deafen": "Deafen",
     "cameraOff": "Turn Off Camera",
     "cameraOn": "Turn On Camera",
+    "cameraOptions": "Camera Options",
+    "turnOffCamera": "Turn Off Camera",
     "stopSharing": "Stop Sharing",
     "shareScreen": "Share Screen",
     "shareOptions": "Screen Share Options",
@@ -273,6 +275,37 @@
       "not_allowed": "The server refused the connection.",
       "token_failed": "Could not get access to the voice channel."
     }
+  },
+  "cameraSettings": {
+    "title": "Camera Settings",
+    "setupTitle": "Set Up Camera",
+    "setupSubtitle": "Check your framing and pick quality before going live.",
+    "previewOnlyYou": "Only you can see this preview",
+    "turnOn": "Turn On Camera",
+    "starting": "Starting…",
+    "device": "Camera",
+    "autoDevice": "Auto (system default)",
+    "cameraFallback": "Camera {{index}}",
+    "noDevices": "No camera detected",
+    "resolution": "Max Resolution",
+    "frameRate": "Frame Rate",
+    "codec": "Codec",
+    "codecOption": {
+      "auto": "Auto",
+      "h264": "H.264",
+      "h265": "H.265"
+    },
+    "codecHint": "Auto uses H.264 for the lowest CPU/GPU load and universal compatibility. H.265 reduces bandwidth where hardware encoding is available.",
+    "layers": "Simulcast: {{layers}}",
+    "summary": "{{height}}p · {{fps}} fps · {{codec}} · ≤ {{bitrate}}",
+    "republishFailed": "Could not apply camera quality settings.",
+    "previewError": {
+      "denied": "Camera permission denied. Allow camera access to preview.",
+      "inUse": "Camera is in use by another application.",
+      "notFound": "No camera detected.",
+      "generic": "Could not start camera preview."
+    },
+    "retry": "Try again"
   },
   "camera": {
     "auto": "Auto",

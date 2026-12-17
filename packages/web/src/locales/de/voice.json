@@ -244,6 +244,8 @@
     "deafen": "Ton ausschalten",
     "cameraOff": "Kamera ausschalten",
     "cameraOn": "Kamera einschalten",
+    "cameraOptions": "Kameraoptionen",
+    "turnOffCamera": "Kamera ausschalten",
     "stopSharing": "Teilen beenden",
     "shareScreen": "Bildschirm teilen",
     "shareOptions": "Bildschirmfreigabe-Optionen",
@@ -273,6 +275,37 @@
       "not_allowed": "Der Server hat die Verbindung abgelehnt.",
       "token_failed": "Der Zugang zum Sprachkanal konnte nicht abgerufen werden."
     }
+  },
+  "cameraSettings": {
+    "title": "Kameraeinstellungen",
+    "setupTitle": "Kamera einrichten",
+    "setupSubtitle": "Prüfe das Bild und wähle die Qualität, bevor du live gehst.",
+    "previewOnlyYou": "Nur du siehst diese Vorschau",
+    "turnOn": "Kamera einschalten",
+    "starting": "Wird gestartet…",
+    "device": "Kamera",
+    "autoDevice": "Auto (Systemstandard)",
+    "cameraFallback": "Kamera {{index}}",
+    "noDevices": "Keine Kamera erkannt",
+    "resolution": "Max. Auflösung",
+    "frameRate": "Bildrate",
+    "codec": "Codec",
+    "codecOption": {
+      "auto": "Auto",
+      "h264": "H.264",
+      "h265": "H.265"
+    },
+    "codecHint": "Auto wählt H.264 für geringste CPU/GPU-Last und volle Kompatibilität. H.265 spart Bandbreite, wo Hardware-Encoding verfügbar ist.",
+    "layers": "Simulcast: {{layers}}",
+    "summary": "{{height}}p · {{fps}} fps · {{codec}} · ≤ {{bitrate}}",
+    "republishFailed": "Kameraqualität konnte nicht übernommen werden.",
+    "previewError": {
+      "denied": "Kamerazugriff verweigert. Erlaube den Zugriff für die Vorschau.",
+      "inUse": "Die Kamera wird von einer anderen App verwendet.",
+      "notFound": "Keine Kamera erkannt.",
+      "generic": "Kameravorschau konnte nicht gestartet werden."
+    },
+    "retry": "Erneut versuchen"
   },
   "camera": {
     "auto": "Auto",

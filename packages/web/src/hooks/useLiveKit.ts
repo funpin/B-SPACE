@@ -18,7 +18,7 @@ import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore 
 import { homeIdentityOf } from '../utils/identity';
 import { refreshStreamHostLimits, useStreamHostLimits } from '../utils/streamHostLimits';
 import { wsSend } from './useWebSocket';
-import { useVoiceStore, type VoiceConnectionQuality } from '../stores/voiceStore';
+import { useVoiceStore, type CameraConfig, type VoiceConnectionQuality } from '../stores/voiceStore';
 import { myRowForOrigin } from '../stores/authStore';
 import { useUIStore } from '../stores/uiStore';
 import type { User } from '@backspace/shared';
@@ -36,12 +36,12 @@ import { isStreamParticipant, shareCarriersOf, sharerIdentityOf, streamQualityKe
 import {
   applyNativeShareConfig, endNativeShareWithRoom, isNativeShareLive, resumeNativeShareAfterReconnect,
 } from '../utils/nativeShare';
-import { consumeIntentionalCameraOff, markIntentionalCameraOff } from '../utils/voiceActions';
+import { consumeIntentionalCameraOff, markIntentionalCameraOff, republishCameraWithConfig } from '../utils/voiceActions';
+import { buildCameraOptions, forgetCallCodecs, isCameraH265Available, recordCallCodecs } from '../utils/camera';
 import { dmCallChannelId, dmCallOrigin, dmCallRoomKey, voiceSessionOrigin } from '../utils/dmCall';
 import { AudioManager } from '../audio/AudioManager';
 import { SpeakingDetector } from '../audio/SpeakingDetector';
 import {
-  CAMERA_OVERDRIVE,
   buildScreenShareOptions,
   applyOverdrive,
   scheduleScreenShareOverdrive,
@@ -389,10 +389,13 @@ export function useLiveKit() {
   const roomRef = useRef<Room | null>(null);
   const connectedChannelRef = useRef<string | null>(null);
   const switchCameraGenRef = useRef(0);
+  const republishCameraGenRef = useRef(0);
+  const appliedCameraConfigRef = useRef<CameraConfig | null>(null);
   
   const isMuted = useVoiceStore((s) => s.isMuted);
   const isDeafened = useVoiceStore((s) => s.isDeafened);
   const isCameraOn = useVoiceStore((s) => s.isCameraOn);
+  const cameraConfig = useVoiceStore((s) => s.cameraConfig);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
   const screenShareConfig = useVoiceStore((s) => s.screenShareConfig);
   // The host's limits shape the effective config, so a document that arrives
@@ -850,6 +853,37 @@ export function useLiveKit() {
     })();
   }, [cameraDeviceId, isCameraOn, isConnected]);
 
+  // Republish the live camera track when max resolution, FPS, or codec changes.
+  // Initial false → true enable records the config without republishing.
+  useEffect(() => {
+    const r = roomRef.current;
+    if (!r || !isConnected || !isCameraOn) {
+      appliedCameraConfigRef.current = null;
+      return;
+    }
+    const prev = appliedCameraConfigRef.current;
+    if (!prev) {
+      appliedCameraConfigRef.current = { ...cameraConfig };
+      return;
+    }
+    if (
+      prev.height === cameraConfig.height
+      && prev.fps === cameraConfig.fps
+      && prev.codec === cameraConfig.codec
+    ) {
+      return;
+    }
+    appliedCameraConfigRef.current = { ...cameraConfig };
+    const myGen = ++republishCameraGenRef.current;
+    void (async () => {
+      if (roomRef.current !== r || myGen !== republishCameraGenRef.current) return;
+      await republishCameraWithConfig(r, prev);
+      if (roomRef.current === r && myGen === republishCameraGenRef.current) {
+        appliedCameraConfigRef.current = { ...useVoiceStore.getState().cameraConfig };
+      }
+    })();
+  }, [cameraConfig, isCameraOn, isConnected]);
+
   const connect = useCallback(async (channelId: string, isDm?: boolean) => {
     // This client's own attempt to join a voice channel, shown in its own
     // list at once and told to the channel's instance. DM calls have their
@@ -967,10 +1001,11 @@ export function useLiveKit() {
       }
       if (gen !== _connectGeneration) return;
       stage = 'room';
+      forgetCallCodecs();
       useVoiceStore.setState({ livekitHostOrigin: hostOrigin, streamTokenSource });
       // Refreshed per join; home's document arrives with every home `ready`.
       if (hostOrigin) void refreshStreamHostLimits(hostOrigin);
-      const newRoom = new Room({ adaptiveStream: true, dynacast: true, publishDefaults: { videoCodec: 'h264', simulcast: true } });
+      const newRoom = new Room({ adaptiveStream: true, dynacast: true, publishDefaults: { videoCodec: 'h264', simulcast: true, backupCodec: false } });
       roomRef.current = newRoom;
       // This room's own tracker. Its handlers use it directly, and act only
       // while the room is current: a replaced room's late events belong to
@@ -1075,6 +1110,8 @@ export function useLiveKit() {
           });
         }
         if (publication.source === Track.Source.Camera) {
+          const camOpts = buildCameraOptions(useVoiceStore.getState().cameraConfig, isCameraH265Available());
+          void applyOverdrive(newRoom, Track.Source.Camera, camOpts.overdrive).catch(() => {});
           const mst = publication.track?.mediaStreamTrack;
           if (mst) {
             // Replace any prior listener — on a re-publish the underlying track is new.
@@ -1287,6 +1324,7 @@ export function useLiveKit() {
         setConnectionState(ConnectionState.Disconnected);
         setIsConnecting(false);
         setConnectedChannelId(null);
+        forgetCallCodecs();
         roomRef.current = null; _activeRoom = null; setIsConnected(false); setRoom(null);
         // Batch participants + connected into one setState to prevent SoundController
         // from seeing intermediate states (e.g., participants empty but still "connected"
@@ -1312,6 +1350,7 @@ export function useLiveKit() {
       initialConnectPending = false;
       if (gen !== _connectGeneration) { destroyRoom(newRoom); return; }
       _activeRoom = newRoom;
+      recordCallCodecs(newRoom);
       connectedChannelRef.current = storedId;
       setConnectedChannelId(storedId);
       setRoom(newRoom);
@@ -1455,17 +1494,21 @@ export function useLiveKit() {
           await applyOverdrive(room, Track.Source.ScreenShare, opts.overdrive);
         }
       }
-      if (isCameraOn) { await applyOverdrive(room, Track.Source.Camera, CAMERA_OVERDRIVE); }
+      if (isCameraOn) {
+        const camOpts = buildCameraOptions(cameraConfig, isCameraH265Available());
+        await applyOverdrive(room, Track.Source.Camera, camOpts.overdrive);
+      }
     };
     _activeTrackUpdate = _activeTrackUpdate.then(updateActiveTracks).catch(() => {});
     return () => { superseded = true; };
-  }, [room, screenShareConfig, streamHostLimits, isScreenSharing, isCameraOn]);
+  }, [room, screenShareConfig, cameraConfig, streamHostLimits, isScreenSharing, isCameraOn]);
 
   useEffect(() => {
     return () => {
       _connectGeneration++;
       SpeakingDetector.getInstance().clear();
       deactivateHwOverdrive();
+      forgetCallCodecs();
       AudioManager.getInstance().releaseInputStream();
       const roomToDestroy = roomRef.current;
       roomRef.current = null;

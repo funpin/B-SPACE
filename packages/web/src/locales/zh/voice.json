@@ -242,6 +242,8 @@
     "deafen": "拒听",
     "cameraOff": "关闭摄像头",
     "cameraOn": "开启摄像头",
+    "cameraOptions": "摄像头选项",
+    "turnOffCamera": "关闭摄像头",
     "stopSharing": "停止共享",
     "shareScreen": "共享屏幕",
     "shareOptions": "屏幕共享选项",
@@ -271,6 +273,37 @@
       "not_allowed": "服务器拒绝了连接。",
       "token_failed": "无法获得语音频道的访问权限。"
     }
+  },
+  "cameraSettings": {
+    "title": "摄像头设置",
+    "setupTitle": "设置摄像头",
+    "setupSubtitle": "开启前可预览画面并选择清晰度。",
+    "previewOnlyYou": "仅自己可见此预览",
+    "turnOn": "开启摄像头",
+    "starting": "正在开启…",
+    "device": "摄像头",
+    "autoDevice": "自动（系统默认）",
+    "cameraFallback": "摄像头 {{index}}",
+    "noDevices": "未检测到摄像头",
+    "resolution": "最高分辨率",
+    "frameRate": "帧率",
+    "codec": "编码器",
+    "codecOption": {
+      "auto": "自动",
+      "h264": "H.264",
+      "h265": "H.265"
+    },
+    "codecHint": "“自动”采用 H.264，CPU/GPU 占用最低且兼容性最好。支持硬件编码时可选用 H.265 以节省带宽。",
+    "layers": "多分辨率分层：{{layers}}",
+    "summary": "{{height}}p · {{fps}} fps · {{codec}} · ≤ {{bitrate}}",
+    "republishFailed": "无法应用摄像头画质设置。",
+    "previewError": {
+      "denied": "摄像头权限被拒绝。请允许访问以预览画面。",
+      "inUse": "摄像头正被其他应用占用。",
+      "notFound": "未检测到摄像头。",
+      "generic": "无法启动摄像头预览。"
+    },
+    "retry": "重试"
   },
   "camera": {
     "auto": "自动",

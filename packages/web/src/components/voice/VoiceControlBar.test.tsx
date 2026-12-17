@@ -4,6 +4,8 @@ import { VoiceControlBar } from './VoiceControlBar';
 import { useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useVoiceStripStore } from './voiceStripStore';
+import { useCameraSetupStore } from '../../stores/cameraSetupStore';
+import { handleCameraAction } from '../../utils/voiceActions';
 
 vi.mock('../../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({}) },
@@ -21,6 +23,12 @@ vi.mock('./ScreenShareSettingsPopover', () => ({
   ScreenShareSettingsPopover: () => null,
 }));
 
+vi.mock('./CameraSettingsPopover', () => ({
+  CameraSettingsPopover: ({ open }: { open: boolean }) => (
+    open ? <div data-testid="camera-settings-popover" /> : null
+  ),
+}));
+
 beforeEach(() => {
   useUIStore.setState({ voiceFullscreen: true, voiceChatOpen: false });
   useVoiceStore.setState({
@@ -34,6 +42,8 @@ beforeEach(() => {
     spaceDeafenedUserIds: new Set(),
   });
   useVoiceStripStore.setState({ hidden: false, available: false });
+  useCameraSetupStore.setState({ isOpen: false });
+  vi.clearAllMocks();
 });
 
 describe('VoiceControlBar fullscreen hit testing', () => {
@@ -114,5 +124,31 @@ describe('VoiceControlBar participants toggle', () => {
 
     unmount();
     expect(useVoiceStripStore.getState().hosts).toBe(0);
+  });
+});
+
+describe('VoiceControlBar camera button', () => {
+  it('opens CameraSetup when camera is off', () => {
+    render(<VoiceControlBar revealed />);
+
+    const btn = screen.getByRole('button', { name: /camera/i });
+    fireEvent.click(btn);
+
+    expect(useCameraSetupStore.getState().isOpen).toBe(true);
+    expect(handleCameraAction).not.toHaveBeenCalled();
+  });
+
+  it('toggles CameraSettingsPopover and pins bar visibility when camera is live', () => {
+    useVoiceStore.setState({ isCameraOn: true });
+    render(<VoiceControlBar revealed={false} />);
+
+    const overlay = screen.getByTestId('voice-control-overlay');
+    expect(overlay).toHaveClass('opacity-0');
+
+    const btn = screen.getByRole('button', { name: /camera options/i });
+    fireEvent.click(btn);
+
+    expect(screen.getByTestId('camera-settings-popover')).toBeInTheDocument();
+    expect(overlay).toHaveClass('opacity-100');
   });
 });

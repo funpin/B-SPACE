@@ -8,6 +8,33 @@ import { useAuthStore } from './authStore';
 import { isElectron } from '../platform/platform';
 import type { ScreenShareCodecChoice } from '../utils/screenShareCodec';
 
+export type CameraResolution = 480 | 720 | 1080;
+export type CameraFramerate = 15 | 30 | 60;
+export type CameraCodecChoice = 'auto' | 'h264' | 'h265';
+
+export interface CameraConfig {
+  height: CameraResolution;
+  fps: CameraFramerate;
+  codec: CameraCodecChoice;
+}
+
+const DEFAULT_CAMERA_CONFIG: CameraConfig = { height: 720, fps: 30, codec: 'auto' };
+
+function sanitizeCameraConfig(raw: unknown): CameraConfig {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_CAMERA_CONFIG };
+  const candidate = raw as Record<string, unknown>;
+  const height: CameraResolution = candidate.height === 480 || candidate.height === 720 || candidate.height === 1080
+    ? candidate.height
+    : DEFAULT_CAMERA_CONFIG.height;
+  const fps: CameraFramerate = candidate.fps === 15 || candidate.fps === 30 || candidate.fps === 60
+    ? candidate.fps
+    : DEFAULT_CAMERA_CONFIG.fps;
+  const codec: CameraCodecChoice = candidate.codec === 'auto' || candidate.codec === 'h264' || candidate.codec === 'h265'
+    ? candidate.codec
+    : DEFAULT_CAMERA_CONFIG.codec;
+  return { height, fps, codec };
+}
+
 export interface ScreenShareConfig {
   height: number | 'native';
   fps: number;
@@ -139,6 +166,14 @@ export interface VoiceState {
   inputDeviceId: string;
   outputDeviceId: string;
   cameraDeviceId: string | null; // null = auto-select on next camera enable
+  cameraConfig: CameraConfig;
+  setCameraConfig: (config: Partial<CameraConfig>) => void;
+  /** Whether the current room's SFU advertises video/h265 to publishers. Not persisted. */
+  callAcceptsH265: boolean;
+  setCallAcceptsH265: (accepts: boolean) => void;
+  /** Whether WebRTC stats reported a software H.265 encoder in this session. Not persisted. */
+  h265SeenInSoftware: boolean;
+  markH265SeenInSoftware: () => void;
   focusedParticipantId: string | null;
   screenShareConfig: ScreenShareConfig;
   /**
@@ -356,6 +391,9 @@ export const useVoiceStore = create<VoiceState>()(
       inputDeviceId: 'default',
       outputDeviceId: 'default',
       cameraDeviceId: null,
+      cameraConfig: { ...DEFAULT_CAMERA_CONFIG },
+      callAcceptsH265: false,
+      h265SeenInSoftware: false,
       focusedParticipantId: null,
       screenShareConfig: { height: 720, fps: 60, mode: 'gaming', customBitrateKbps: null, shareAudio: !isElectron(), codec: 'auto' },
       lastScreenShareSourceId: null,
@@ -699,6 +737,11 @@ export const useVoiceStore = create<VoiceState>()(
       toggleScreenShare: () => set((state) => ({ isScreenSharing: !state.isScreenSharing })),
 
       setFocusedParticipant: (id) => set({ focusedParticipantId: id }),
+      setCameraConfig: (config) => set((state) => ({
+        cameraConfig: sanitizeCameraConfig({ ...state.cameraConfig, ...config }),
+      })),
+      setCallAcceptsH265: (accepts) => set({ callAcceptsH265: accepts }),
+      markH265SeenInSoftware: () => set({ h265SeenInSoftware: true }),
       setLastScreenShareSourceId: (sourceId) => set({ lastScreenShareSourceId: sourceId }),
       setScreenShareConfig: (config) => set((state) => ({
         screenShareConfig: { ...state.screenShareConfig, ...config },
@@ -815,6 +858,7 @@ export const useVoiceStore = create<VoiceState>()(
         voiceUserStates: new Map(),
         voiceConnecting: new Map(),
         currentVoiceChannelId: null,
+        callAcceptsH265: false,
         participants: [],
         speakingParticipantIds: new Set(),
         speakingUserIds: new Set(),
@@ -888,6 +932,7 @@ export const useVoiceStore = create<VoiceState>()(
 
           return {
             currentVoiceChannelId: null,
+            callAcceptsH265: false,
             isCameraOn: false,
             isScreenSharing: false,
             participants: [],
@@ -936,6 +981,7 @@ export const useVoiceStore = create<VoiceState>()(
       handleForceDisconnect: () => {
         set({
           currentVoiceChannelId: null,
+          callAcceptsH265: false,
           isCameraOn: false,
           isScreenSharing: false,
           participants: [],
@@ -967,6 +1013,7 @@ export const useVoiceStore = create<VoiceState>()(
         voiceUsers: new Map(),
         voiceChannelElapsedSeconds: new Map(),
         currentVoiceChannelId: null,
+        callAcceptsH265: false,
         isMuted: false,
         isDeafened: false,
         isCameraOn: false,
@@ -1101,6 +1148,7 @@ export const useVoiceStore = create<VoiceState>()(
         inputDeviceId: state.inputDeviceId,
         outputDeviceId: state.outputDeviceId,
         cameraDeviceId: state.cameraDeviceId,
+        cameraConfig: state.cameraConfig,
         screenShareConfig: state.screenShareConfig,
         lastScreenShareSourceId: state.lastScreenShareSourceId,
         echoCancellation: state.echoCancellation,
@@ -1147,6 +1195,9 @@ export const useVoiceStore = create<VoiceState>()(
         merged.hiddenTileUserIds = currentState.hiddenTileUserIds;
         merged.swappedTileUserIds = currentState.swappedTileUserIds;
         merged.tileInsetCorners = currentState.tileInsetCorners;
+        merged.callAcceptsH265 = currentState.callAcceptsH265;
+        merged.h265SeenInSoftware = currentState.h265SeenInSoftware;
+        merged.cameraConfig = sanitizeCameraConfig(persistedState?.cameraConfig);
         merged.splitCameraUserIds = Array.isArray(persistedState?.splitCameraUserIds)
           ? new Set(persistedState.splitCameraUserIds.filter((id: unknown) => typeof id === 'string'))
           : currentState.splitCameraUserIds;
