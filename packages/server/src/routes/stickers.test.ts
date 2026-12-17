@@ -195,6 +195,56 @@ describe('personal stickers', () => {
     expect([metadata.width, metadata.pageHeight]).toEqual([512, 512]);
   });
 
+  it('accepts multi-frame animated WebP whose combined pixels exceed the single-frame limit', async () => {
+    const width = 800;
+    const pageHeight = 499;
+    const pages = 45; // 800 * 499 * 45 = 17,964,000 > 16,777,216
+    const frames = Buffer.alloc(width * pageHeight * pages * 4);
+    for (let page = 0; page < pages; page += 1) {
+      frames.fill((page * 7) % 256, page * width * pageHeight * 4, (page + 1) * width * pageHeight * 4);
+    }
+    const animWebp = await sharp(frames, {
+      raw: { width, height: pageHeight * pages, channels: 4, pageHeight },
+      limitInputPixels: false,
+    }).webp({ delay: Array(pages).fill(40), loop: 0 }).toBuffer();
+
+    const encoded = await encodeSticker(animWebp);
+    const metadata = await sharp(encoded, { animated: true }).metadata();
+    expect(metadata.format).toBe('webp');
+    expect(metadata.pages).toBe(pages);
+    expect([metadata.width, metadata.pageHeight]).toEqual([512, 319]);
+  });
+
+  it('still rejects single-frame decompression bombs above the per-frame pixel limit', async () => {
+    const bomb = await sharp({
+      create: { width: 4100, height: 4100, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } },
+    }).png().toBuffer();
+    await expect(encodeSticker(bomb)).rejects.toThrow();
+  });
+
+  it('steps down WebP quality when default quality would inflate an upload past the byte limit', async () => {
+    const width = 512;
+    const height = 512;
+    const raw = Buffer.alloc(width * height * 4);
+    let seed = 0x12345678;
+    for (let i = 0; i < raw.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      raw[i] = seed & 255;
+      raw[i + 1] = (seed >>> 8) & 255;
+      raw[i + 2] = (seed >>> 16) & 255;
+      raw[i + 3] = 255;
+    }
+    const input = await sharp(raw, { raw: { width, height, channels: 4 } }).webp({ quality: 40 }).toBuffer();
+    const q80 = await sharp(input).webp({ quality: 80 }).toBuffer();
+    const q35 = await sharp(input).webp({ quality: 35 }).toBuffer();
+    const tightCap = Math.max(input.length, q35.length);
+    expect(q80.length).toBeGreaterThan(tightCap);
+
+    const encoded = await encodeSticker(input, tightCap);
+    expect(encoded.length).toBeLessThanOrEqual(tightCap);
+    expect((await sharp(encoded).metadata()).format).toBe('webp');
+  });
+
   it('renames only the caller\'s own entry and stores the trimmed name', async () => {
     const uploaded = (await upload()).json();
     const collected = await app.inject({ method: 'POST', url: `/api/stickers/${uploaded.id}/collect`, headers: { authorization: 'bob' },
