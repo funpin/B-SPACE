@@ -60,6 +60,8 @@ export function VoiceGrid({ participants, chromeRevealed = false }: VoiceGridPro
   const swappedTileUserIds = useVoiceStore((s) => s.swappedTileUserIds);
   const splitCameraUserIds = useVoiceStore((s) => s.splitCameraUserIds);
   const setCameraSplit = useVoiceStore((s) => s.setCameraSplit);
+  const selfInRibbon = useVoiceStore((s) => s.selfInRibbon);
+  const setSelfInRibbon = useVoiceStore((s) => s.setSelfInRibbon);
   const tileOrder = useVoiceStore((s) => s.tileOrder);
   // Drag-to-reorder in grid mode: the cell being dragged and the one under it.
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
@@ -101,11 +103,16 @@ export function VoiceGrid({ participants, chromeRevealed = false }: VoiceGridPro
       hidden: hiddenTileUserIds,
       swapped: swappedTileUserIds,
       split: splitCameraUserIds,
+      selfInRibbon,
       order: tileOrder,
     }),
-    [participants, hiddenTileUserIds, swappedTileUserIds, splitCameraUserIds, tileOrder],
+    [participants, hiddenTileUserIds, swappedTileUserIds, splitCameraUserIds, selfInRibbon, tileOrder],
   );
   const focusable = useMemo(() => focusableCells(layout), [layout]);
+  const hasRemoteCell = useMemo(
+    () => focusable.some((cell) => !cell.participant.isLocal),
+    [focusable],
+  );
   const selfRibbonCells = useMemo(
     () => layout.ribbon.flatMap((entry) => (entry.kind === 'self' ? [entry.cell] : [])),
     [layout],
@@ -234,7 +241,7 @@ export function VoiceGrid({ participants, chromeRevealed = false }: VoiceGridPro
     && cell.participant.isScreenSharing
     && splitCameraUserIds.has(cell.participant.userId);
 
-  const cellActions = (cell: GridCell) => {
+  const cellActions = (cell: GridCell, isFocused = false) => {
     const actions: React.ReactNode[] = [];
     if (canMerge(cell)) {
       actions.push(
@@ -250,6 +257,25 @@ export function VoiceGrid({ participants, chromeRevealed = false }: VoiceGridPro
           title={t('voice:grid.mergeCamera')}
         >
           <Icon name="picture-in-picture-2" size="sm" />
+        </button>,
+      );
+    }
+    if (layout.mediaMode && cell.participant.isLocal && hasRemoteCell) {
+      const label = selfInRibbon ? t('voice:grid.showSelfInGrid') : t('voice:grid.moveSelfToRibbon');
+      actions.push(
+        <button
+          key="self-ribbon"
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setSelfInRibbon(!selfInRibbon);
+            if (isFocused) setFocusedParticipant(null);
+          }}
+          className={`${OVERLAY_BUTTON} w-7`}
+          aria-label={label}
+          title={label}
+        >
+          <Icon name={selfInRibbon ? 'expand' : 'shrink'} size="sm" />
         </button>,
       );
     }
@@ -391,7 +417,7 @@ export function VoiceGrid({ participants, chromeRevealed = false }: VoiceGridPro
               </button>
             )}
             <StageZoomBar zoom={stageZoom} />
-            {cellActions(focusedCell)}
+            {cellActions(focusedCell, true)}
             <button
               type="button"
               onClick={(e) => {

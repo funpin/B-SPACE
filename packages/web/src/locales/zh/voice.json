@@ -39,6 +39,8 @@
     "showMembers": "显示成员",
     "hideMembers": "隐藏成员",
     "hideTile": "隐藏",
+    "moveSelfToRibbon": "移至底部栏",
+    "showSelfInGrid": "在网格中显示",
     "showHiddenTile": "显示 {{name}}",
     "swapSources": "交换屏幕和摄像头",
     "splitCamera": "单独显示摄像头",

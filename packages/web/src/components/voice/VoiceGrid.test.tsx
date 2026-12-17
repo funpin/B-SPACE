@@ -57,6 +57,7 @@ beforeEach(() => {
     hiddenTileUserIds: new Set(),
     swappedTileUserIds: new Set(),
     splitCameraUserIds: new Set(),
+    selfInRibbon: false,
     tileInsetCorners: new Map(),
     tileOrder: [],
     participantMutes: new Map(),
@@ -389,6 +390,56 @@ describe('VoiceGrid own camera', () => {
     expect(screen.getAllByTestId('voice-grid-cell')).toHaveLength(2);
     expect(container.querySelector('[data-testid="tile-inset"]')).toBeNull();
     expect(screen.queryByLabelText(/camera/i, { selector: 'button' })).toBeNull();
+    // Alone with media: moving to the ribbon would leave the grid empty, so no toggle is offered.
+    expect(screen.queryByRole('button', { name: 'Move to ribbon' })).toBeNull();
+  });
+
+  it('places the viewer\'s own camera in the grid alongside others by default and lets them toggle ribbon placement', async () => {
+    useVoiceStore.setState({ focusedParticipantId: null });
+    render(
+      <VoiceGrid
+        participants={[
+          sharing('ada', { camera: true }, true),
+          sharing('bob', { camera: true }),
+          sharing('eve', { camera: true }),
+        ]}
+      />,
+    );
+
+    // All three cameras share the grid equally; no bottom ribbon is needed.
+    expect(screen.getAllByTestId('voice-grid-cell')).toHaveLength(3);
+    expect(screen.queryByTestId('voice-ribbon')).toBeNull();
+
+    // Moving self to the ribbon keeps remote tiles in the grid and puts self in the ribbon without focusing.
+    await userEvent.click(screen.getByRole('button', { name: 'Move to ribbon' }));
+    expect(useVoiceStore.getState().selfInRibbon).toBe(true);
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+    expect(screen.getAllByTestId('voice-grid-cell')).toHaveLength(2);
+    expect(screen.getByTestId('voice-ribbon')).toBeInTheDocument();
+
+    // Returning from the ribbon puts self back in the grid without focusing.
+    await userEvent.click(screen.getByRole('button', { name: 'Show in grid' }));
+    expect(useVoiceStore.getState().selfInRibbon).toBe(false);
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+    expect(screen.getAllByTestId('voice-grid-cell')).toHaveLength(3);
+    expect(screen.queryByTestId('voice-ribbon')).toBeNull();
+  });
+
+  it('toggles self ribbon placement from focus mode and returns to the grid view', async () => {
+    useVoiceStore.setState({ focusedParticipantId: 'ada', selfInRibbon: true });
+    render(
+      <VoiceGrid
+        participants={[
+          sharing('ada', { camera: true }, true),
+          sharing('bob', { camera: true }),
+        ]}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show in grid' }));
+    expect(useVoiceStore.getState().selfInRibbon).toBe(false);
+    expect(useVoiceStore.getState().focusedParticipantId).toBeNull();
+    expect(screen.getAllByTestId('voice-grid-cell')).toHaveLength(2);
   });
 });
 

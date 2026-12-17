@@ -41,11 +41,18 @@ function participant(
   };
 }
 
-function prefs(overrides: Partial<Record<keyof VoiceGridPrefs, string[]>> = {}): VoiceGridPrefs {
+function prefs(overrides: {
+  hidden?: string[];
+  swapped?: string[];
+  split?: string[];
+  selfInRibbon?: boolean;
+  order?: string[];
+} = {}): VoiceGridPrefs {
   return {
     hidden: new Set(overrides.hidden ?? []),
     swapped: new Set(overrides.swapped ?? []),
     split: new Set(overrides.split ?? []),
+    selfInRibbon: overrides.selfInRibbon ?? false,
     order: overrides.order ?? [],
   };
 }
@@ -152,10 +159,21 @@ describe('deriveVoiceGridLayout', () => {
     expect(layout.ribbon.map((r) => [r.kind, r.key])).toEqual([['idle', 'bob']]);
   });
 
-  it('moves your own media to the ribbon once someone else shows something', () => {
+  it('keeps your own media in the grid alongside others by default', () => {
+    const layout = deriveVoiceGridLayout(
+      [participant('me', { local: true, camera: true }), participant('bob', { camera: true }), participant('eve')],
+      prefs(),
+    );
+
+    expect(layout.cells.map((c) => c.key)).toEqual(['me', 'bob']);
+    expect(layout.ribbon.map((r) => [r.kind, r.key])).toEqual([['idle', 'eve']]);
+    expect(focusableCells(layout).map((c) => c.key)).toEqual(['me', 'bob']);
+  });
+
+  it('moves your own media to the ribbon when selfInRibbon is enabled and someone else shows something', () => {
     const layout = deriveVoiceGridLayout(
       [participant('me', { local: true, screen: true }), participant('bob', { screen: true }), participant('eve')],
-      prefs(),
+      prefs({ selfInRibbon: true }),
     );
 
     expect(layout.cells.map((c) => c.key)).toEqual(['bob:stream']);
@@ -163,10 +181,10 @@ describe('deriveVoiceGridLayout', () => {
     expect(focusableCells(layout).map((c) => c.key)).toEqual(['bob:stream', 'me:stream']);
   });
 
-  it('keeps your own media in the grid when every remote tile is hidden', () => {
+  it('keeps your own media in the grid when every remote tile is hidden, even with selfInRibbon enabled', () => {
     const layout = deriveVoiceGridLayout(
       [participant('me', { local: true, camera: true }), participant('bob', { screen: true })],
-      prefs({ hidden: ['bob'] }),
+      prefs({ hidden: ['bob'], selfInRibbon: true }),
     );
 
     expect(layout.cells.map((c) => c.key)).toEqual(['me']);

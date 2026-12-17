@@ -166,6 +166,8 @@ export interface VoiceState {
   swappedTileUserIds: Set<string>;         // camera shown large with the screen in the corner; per call
   tileInsetCorners: Map<string, TileInsetCorner>; // where a tile's corner inset sits; per call
   splitCameraUserIds: Set<string>;         // camera kept as its own tile next to the screen; persisted
+  /** Keep the viewer's own media tiles in the bottom ribbon while others show media; persisted. */
+  selfInRibbon: boolean;
   /** The viewer's own order of grid cells, as cell keys (see `GridCell.key`); persisted. */
   tileOrder: string[];
   // Sharer's LiveKit identity → watcher LiveKit identities (in-memory only).
@@ -199,6 +201,7 @@ export interface VoiceState {
   toggleTileSwap: (userId: string) => void;
   setTileInsetCorner: (userId: string, corner: TileInsetCorner) => void;
   setCameraSplit: (userId: string, split: boolean) => void;
+  setSelfInRibbon: (inRibbon: boolean) => void;
   setTileOrder: (order: string[]) => void;
   clearStreamVolume: (userId: string) => void;
   clearStreamMute: (userId: string) => void;
@@ -393,6 +396,7 @@ export const useVoiceStore = create<VoiceState>()(
       swappedTileUserIds: new Set(),
       tileInsetCorners: new Map(),
       splitCameraUserIds: new Set(),
+      selfInRibbon: false,
       tileOrder: [],
       streamWatchers: new Map(),
       recordStreamWatch: (sharerIdentity, watcherIdentity, watching) => {
@@ -518,6 +522,7 @@ export const useVoiceStore = create<VoiceState>()(
       },
       // Capped so years of calls with different people cannot grow it without bound.
       setTileOrder: (order) => set({ tileOrder: order.slice(0, MAX_TILE_ORDER_KEYS) }),
+      setSelfInRibbon: (inRibbon) => set({ selfInRibbon: inRibbon }),
       setCameraSplit: (userId, split) => {
         set((state) => {
           const newSet = new Set(state.splitCameraUserIds);
@@ -1112,6 +1117,7 @@ export const useVoiceStore = create<VoiceState>()(
         participantMutes: Object.fromEntries(state.participantMutes),
         // Set → array for JSON
         splitCameraUserIds: Array.from(state.splitCameraUserIds),
+        selfInRibbon: state.selfInRibbon,
         tileOrder: state.tileOrder,
       }),
       merge: (persistedState: any, currentState: VoiceState) => {
@@ -1144,6 +1150,9 @@ export const useVoiceStore = create<VoiceState>()(
         merged.splitCameraUserIds = Array.isArray(persistedState?.splitCameraUserIds)
           ? new Set(persistedState.splitCameraUserIds.filter((id: unknown) => typeof id === 'string'))
           : currentState.splitCameraUserIds;
+        merged.selfInRibbon = typeof persistedState?.selfInRibbon === 'boolean'
+          ? persistedState.selfInRibbon
+          : currentState.selfInRibbon;
         merged.tileOrder = Array.isArray(persistedState?.tileOrder)
           ? persistedState.tileOrder.filter((key: unknown) => typeof key === 'string').slice(0, MAX_TILE_ORDER_KEYS)
           : currentState.tileOrder;

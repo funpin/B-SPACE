@@ -39,6 +39,8 @@
     "showMembers": "Показать участников",
     "hideMembers": "Скрыть участников",
     "hideTile": "Скрыть",
+    "moveSelfToRibbon": "Свернуть в ленту",
+    "showSelfInGrid": "Вернуть в сетку",
     "showHiddenTile": "Показать: {{name}}",
     "swapSources": "Поменять экран и камеру местами",
     "splitCamera": "Вынести камеру отдельно",

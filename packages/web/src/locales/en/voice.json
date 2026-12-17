@@ -39,6 +39,8 @@
     "showMembers": "Show Members",
     "hideMembers": "Hide Members",
     "hideTile": "Hide",
+    "moveSelfToRibbon": "Move to ribbon",
+    "showSelfInGrid": "Show in grid",
     "showHiddenTile": "Show {{name}}",
     "swapSources": "Swap Screen and Camera",
     "splitCamera": "Show Camera Separately",
